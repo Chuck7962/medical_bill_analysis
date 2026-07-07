@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bill Advocate — find the errors in your medical bill</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root{
+    --paper:#FAF9F4;
+    --surface:#FFFFFF;
+    --ink:#12161B;
+    --ink-soft:#3C444E;
+    --muted:#6B7480;
+    --hair:#E7E4DA;
+    --hair-strong:#CFCAB9;
+    --hi:#FFE347;
+    --hi-soft:#FFF6C7;
+    --green:#0E8A5F;
+    --green-soft:#E3F4EC;
+    --amber:#C77E1F;
+    --amber-soft:#FBEFD8;
+    --red:#D14343;
+    --red-soft:#FBE7E7;
+    --fill:#F3F1E9;
+    --hard:6px 6px 0 rgba(18,22,27,.08);
+    --hard-sm:3px 3px 0 rgba(18,22,27,.10);
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Inter",system-ui,-apple-system,sans-serif;
+    font-size:16px;line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;letter-spacing:-.015em;line-height:1.04;margin:0;text-transform:uppercase}
+  h2,h3{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;letter-spacing:-.01em;line-height:1.15;margin:0}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+  button{font-family:inherit;cursor:pointer}
+  a{color:var(--green)}
+
+  /* highlighter swipe — the signature */
+  .hl{
+    background:linear-gradient(100deg, rgba(255,227,71,0) 1%, var(--hi) 3%, rgba(255,227,71,.85) 96%, rgba(255,227,71,0));
+    padding:.02em .18em;margin:0 -.06em;border-radius:.22em;
+    -webkit-box-decoration-break:clone;box-decoration-break:clone;
+  }
+
+  .topbar{background:var(--ink);color:#EDEAE0;font-size:12.5px;text-align:center;padding:8px 16px;letter-spacing:.01em}
+  .topbar b{color:var(--hi);font-weight:600}
+
+  .wrap{max-width:940px;margin:0 auto;padding:0 20px}
+
+  header.masthead{padding:38px 0 22px}
+  .brandline{display:flex;align-items:center;gap:11px;margin-bottom:20px}
+  .mark{width:36px;height:36px;border-radius:9px;background:var(--hi);border:2px solid var(--ink);box-shadow:var(--hard-sm);display:grid;place-items:center;flex:none}
+  .mark span{color:var(--ink);font-family:"Archivo Black",sans-serif;font-size:19px;line-height:1}
+  .brandname{font-weight:700;font-size:15px;letter-spacing:.01em}
+  .brandname em{font-style:normal;color:var(--muted);font-weight:500}
+  header.masthead h1{font-size:clamp(28px,5.2vw,52px);max-width:19ch}
+  header.masthead p.lede{color:var(--ink-soft);font-size:clamp(16px,2.3vw,19px);max-width:58ch;margin:18px 0 0}
+  header.masthead p.lede b{color:var(--ink);font-weight:700}
+
+  nav.steps{display:flex;gap:8px;margin:28px 0 8px;flex-wrap:wrap}
+  .step{flex:1 1 0;min-width:150px;background:var(--surface);border:1.5px solid var(--hair-strong);border-radius:12px;padding:11px 14px;display:flex;gap:11px;align-items:center;transition:.2s}
+  .step .num{width:26px;height:26px;border-radius:8px;border:1.5px solid var(--hair-strong);color:var(--muted);display:grid;place-items:center;font-size:13px;font-weight:800;flex:none;font-family:"IBM Plex Mono",monospace}
+  .step .lbl{font-size:13.5px;font-weight:700;color:var(--muted);line-height:1.2}
+  .step .lbl small{display:block;font-weight:400;font-size:11.5px;color:var(--muted);opacity:.85}
+  .step.active{border-color:var(--ink);box-shadow:var(--hard-sm)}
+  .step.active .num{background:var(--ink);border-color:var(--ink);color:var(--hi)}
+  .step.active .lbl{color:var(--ink)}
+  .step.done{border-color:var(--hair-strong)}
+  .step.done .num{background:var(--hi);border-color:var(--ink);color:var(--ink)}
+  .step.done .lbl{color:var(--ink-soft)}
+
+  main{padding:16px 0 60px}
+  .panel{display:none}
+  .panel.show{display:block;animation:rise .35s ease}
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .card{background:var(--surface);border:1.5px solid var(--ink);border-radius:var(--radius);box-shadow:var(--hard);padding:28px}
+  .card + .card{margin-top:20px}
+  .card h2{font-size:21px;margin-bottom:8px}
+  .card .sub{color:var(--muted);font-size:14.5px;margin-bottom:20px;max-width:64ch}
+
+  label.field{display:block;margin-bottom:16px}
+  label.field .cap{display:block;font-size:12.5px;font-weight:700;color:var(--ink-soft);margin-bottom:6px;letter-spacing:.02em}
+  label.field .cap small{font-weight:400;color:var(--muted)}
+  input[type=text],input[type=password],select,textarea{
+    width:100%;padding:12px 13px;border:1.5px solid var(--hair-strong);border-radius:11px;background:#fff;
+    font-family:inherit;font-size:14.5px;color:var(--ink);transition:border-color .15s,box-shadow .15s
+  }
+  textarea{resize:vertical;min-height:92px;line-height:1.5}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ink);box-shadow:3px 3px 0 var(--hi)}
+  .mono-in{font-family:"IBM Plex Mono",monospace;font-size:13.5px}
+
+  .provider-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+  .prov{border:1.5px solid var(--hair-strong);border-radius:12px;padding:14px 12px;text-align:left;background:#fff;transition:.15s}
+  .prov:hover{border-color:var(--ink)}
+  .prov.sel{border-color:var(--ink);box-shadow:var(--hard-sm);background:var(--hi-soft)}
+  .prov .pn{font-weight:700;font-size:14.5px}
+  .prov .pd{font-size:11.5px;color:var(--muted);margin-top:2px}
+  @media(max-width:560px){.provider-grid{grid-template-columns:1fr}}
+
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .row > *{flex:1 1 200px}
+
+  .btn{border:1.5px solid var(--ink);border-radius:12px;padding:13px 22px;font-size:15px;font-weight:700;transition:.12s;display:inline-flex;align-items:center;gap:9px}
+  .btn:active{transform:translate(2px,2px);box-shadow:none!important}
+  .btn-primary{background:var(--ink);color:#fff;box-shadow:var(--hard-sm)}
+  .btn-primary:hover{background:#000}
+  .btn-primary:disabled{background:#B9B4A5;border-color:#B9B4A5;color:#fff;cursor:not-allowed;box-shadow:none;transform:none}
+  .btn-ghost{background:#fff;color:var(--ink);border-color:var(--hair-strong)}
+  .btn-ghost:hover{border-color:var(--ink)}
+  .btn-green{background:var(--hi);color:var(--ink);box-shadow:var(--hard-sm)}
+  .btn-green:hover{background:#FFDD1F}
+  .btn-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px;align-items:center}
+  .btn-row .spacer{flex:1}
+
+  .note{font-size:12.5px;color:var(--muted);line-height:1.5}
+  .lock{display:inline-flex;align-items:center;gap:7px;background:var(--green-soft);color:#0a5c40;border:1px solid #BFE3D2;font-size:12.5px;font-weight:500;padding:9px 13px;border-radius:10px;margin-top:8px}
+
+  .drop{border:2px dashed var(--hair-strong);border-radius:14px;padding:28px 20px;text-align:center;transition:.18s;background:#fff;cursor:pointer}
+  .drop:hover,.drop.over{border-color:var(--ink);background:var(--hi-soft)}
+  .drop .di{width:46px;height:46px;border-radius:12px;background:var(--fill);border:1.5px solid var(--hair-strong);display:grid;place-items:center;margin:0 auto 12px;font-size:22px}
+  .drop .dt{font-weight:700;font-size:15px}
+  .drop .ds{font-size:12.5px;color:var(--muted);margin-top:4px}
+  .drop.eob .di{background:var(--green-soft);border-color:#BFE3D2}
+
+  .subhead{font-size:13px;font-weight:800;color:var(--ink);margin:24px 0 8px;display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.05em}
+  .subhead .pill{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--hi);color:var(--ink);border:1px solid var(--ink);padding:2px 9px;border-radius:12px}
+  .subhead .pill.plain{background:var(--fill);color:var(--ink-soft);border-color:var(--hair-strong)}
+  .subhelp{font-size:12.5px;color:var(--muted);margin:0 0 10px;max-width:62ch}
+
+  .thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .thumb{position:relative;width:76px;height:96px;border-radius:9px;overflow:hidden;border:1.5px solid var(--ink);background:#fff;box-shadow:var(--hard-sm)}
+  .thumb img{width:100%;height:100%;object-fit:cover}
+  .thumb .x{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:var(--ink);color:#fff;border:none;font-size:12px;line-height:1;display:grid;place-items:center}
+  .thumb .tag{position:absolute;bottom:0;left:0;right:0;background:var(--ink);color:var(--hi);font-size:9px;font-weight:700;text-align:center;padding:2px 0;letter-spacing:.08em}
+
+  .divider{display:flex;align-items:center;gap:14px;margin:24px 0;color:var(--muted);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:700}
+  .divider::before,.divider::after{content:"";flex:1;height:0;border-top:2px dashed var(--hair)}
+
+  /* loading: highlighter sweep over a fake receipt */
+  .loading{text-align:center;padding:20px 0}
+  .scanner{width:min(320px,84%);margin:0 auto 20px;border:1.5px solid var(--ink);border-radius:12px;background:#fff;box-shadow:var(--hard-sm);padding:16px 18px;position:relative;overflow:hidden}
+  .scanner .sline{height:9px;border-radius:5px;background:var(--fill);margin:9px 0}
+  .scanner .sline.w60{width:60%}.scanner .sline.w85{width:85%}.scanner .sline.w72{width:72%}.scanner .sline.w45{width:45%}
+  .scanner .sweep{position:absolute;top:0;bottom:0;width:44px;background:linear-gradient(90deg,rgba(255,227,71,0),rgba(255,227,71,.75),rgba(255,227,71,0));animation:sweep 1.6s ease-in-out infinite}
+  @keyframes sweep{0%{left:-15%}55%{left:100%}100%{left:100%}}
+  .loadsteps{list-style:none;padding:0;margin:14px auto 0;max-width:360px;text-align:left}
+  .loadsteps li{font-size:13.5px;color:var(--muted);padding:5px 0 5px 26px;position:relative}
+  .loadsteps li::before{content:"○";position:absolute;left:4px;color:var(--hair-strong)}
+  .loadsteps li.on{color:var(--ink);font-weight:600}
+  .loadsteps li.on::before{content:"◍";color:var(--ink)}
+  .loadsteps li.ok::before{content:"●";color:var(--green)}
+
+  .tally{display:grid;grid-template-columns:1fr 1fr;gap:0;border-radius:13px;overflow:hidden;border:1.5px solid var(--ink)}
+  .tally .cell{background:#fff;padding:20px 22px}
+  .tally .cell.hero{background:var(--ink);color:#fff}
+  .tally .k{font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:800}
+  .tally .cell.hero .k{color:#B9C1CB}
+  .tally .v{font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:clamp(24px,4.5vw,34px);margin-top:5px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .tally .cell.hero .v{color:#fff}
+  .tally .cell.hero .v.savings{color:var(--hi)}
+  .tally .cx{font-size:12px;color:var(--muted);margin-top:3px}
+  .tally .cell.hero .cx{color:#B9C1CB}
+  @media(max-width:520px){.tally{grid-template-columns:1fr}}
+
+  .summary-box{background:var(--hi-soft);border:1.5px solid var(--hair-strong);border-radius:12px;padding:18px 20px;margin-top:18px;font-size:15px;color:var(--ink-soft);line-height:1.6}
+  .summary-box b{color:var(--ink)}
+
+  .sec-title{font-family:"Archivo Black",sans-serif;font-size:17px;margin:28px 0 4px;display:flex;align-items:baseline;gap:9px}
+  .sec-title .count{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--muted);font-weight:500}
+  .sec-desc{color:var(--muted);font-size:13.5px;margin:0 0 14px}
+
+  .issue{border:1.5px solid var(--hair-strong);border-left:6px solid var(--hair-strong);border-radius:12px;padding:16px 18px;margin-bottom:12px;background:#fff}
+  .issue.high{border-left-color:var(--red)}
+  .issue.medium{border-left-color:var(--amber)}
+  .issue.low{border-left-color:var(--green)}
+  .issue-head{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .issue-head .it{font-weight:700;font-size:15.5px;flex:1;min-width:180px;line-height:1.3}
+  .badge{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:6px;letter-spacing:.08em;white-space:nowrap;text-transform:uppercase;border:1.5px solid currentColor;transform:rotate(-1.5deg)}
+  .badge.high{background:var(--red-soft);color:var(--red)}
+  .badge.medium{background:var(--amber-soft);color:var(--amber)}
+  .badge.low{background:var(--green-soft);color:var(--green)}
+  .badge.cat{background:var(--fill);color:var(--ink-soft);border:none;transform:none;font-weight:700;letter-spacing:.03em;border-radius:12px;text-transform:none;font-size:11px}
+  .impact{font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:14px;color:var(--ink);white-space:nowrap;background:linear-gradient(100deg,rgba(255,227,71,0) 1%,var(--hi) 4%,rgba(255,227,71,.85) 96%,rgba(255,227,71,0));padding:1px 7px;border-radius:5px}
+  .issue p.exp{margin:11px 0 0;font-size:14.5px;color:var(--ink-soft);line-height:1.55}
+  .issue .ev{margin-top:9px;font-size:12.5px;color:var(--muted)}
+  .issue .ev .mono{background:var(--paper);padding:1px 6px;border-radius:5px;border:1px solid var(--hair)}
+  .issue .verify{margin-top:9px;font-size:13px;color:var(--ink-soft);background:var(--paper);border:1.5px dashed var(--hair-strong);padding:9px 12px;border-radius:9px}
+  .issue .verify b{color:var(--ink)}
+  .issue .act{margin-top:9px;font-size:13.5px;background:var(--green-soft);color:#0a5c40;border:1px solid #BFE3D2;padding:9px 12px;border-radius:9px}
+  .issue .act b{color:#084a34}
+  .conf{font-size:11.5px;color:var(--muted);margin-top:8px;font-style:italic}
+
+  /* receipt-style line items */
+  .tablewrap{overflow-x:auto;border:1.5px solid var(--ink);border-radius:12px;margin-top:6px;background:
+    linear-gradient(45deg,transparent 33.33%,#fff 33.33%,#fff 66.66%,transparent 66.66%),
+    linear-gradient(-45deg,transparent 33.33%,#fff 33.33%,#fff 66.66%,transparent 66.66%);background-color:#fff}
+  table{border-collapse:collapse;width:100%;font-size:12.5px;font-family:"IBM Plex Mono",monospace}
+  th,td{padding:10px 12px;text-align:left;border-bottom:1.5px dashed var(--hair);white-space:nowrap}
+  th{background:var(--fill);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);font-weight:600;border-bottom:1.5px solid var(--ink)}
+  td.num,th.num{text-align:right}
+  td .code{font-weight:600}
+  td{font-variant-numeric:tabular-nums}
+  tr.flagged td{background:var(--hi-soft)}
+  tr:last-child td{border-bottom:none}
+  .flag-dot{display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--hi);border:1px solid var(--ink);margin-right:6px;vertical-align:middle}
+
+  .qlist{list-style:none;padding:0;margin:6px 0 0}
+  .qlist li{padding:11px 14px 11px 40px;position:relative;background:#fff;border:1.5px solid var(--hair);border-radius:10px;margin-bottom:8px;font-size:14px;color:var(--ink-soft)}
+  .qlist li::before{content:"?";position:absolute;left:14px;top:11px;width:18px;height:18px;border-radius:6px;background:var(--hi);border:1px solid var(--ink);color:var(--ink);font-size:11px;font-weight:700;display:grid;place-items:center;font-family:"IBM Plex Mono",monospace}
+
+  .actlist{counter-reset:a;list-style:none;padding:0;margin:6px 0 0}
+  .actlist li{counter-increment:a;padding:12px 14px 12px 46px;position:relative;font-size:14.5px;color:var(--ink-soft);border-bottom:1.5px dashed var(--hair)}
+  .actlist li:last-child{border-bottom:none}
+  .actlist li::before{content:counter(a);position:absolute;left:14px;top:12px;width:22px;height:22px;border-radius:7px;background:var(--ink);color:var(--hi);font-size:12px;font-weight:700;display:grid;place-items:center;font-family:"IBM Plex Mono",monospace}
+
+  .letter-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:11px;margin-top:4px}
+  @media(max-width:560px){.letter-grid{grid-template-columns:1fr}}
+  .lettertype{border:1.5px solid var(--hair-strong);border-radius:12px;padding:15px 16px;text-align:left;background:#fff;transition:.15s}
+  .lettertype:hover{border-color:var(--ink)}
+  .lettertype.sel{border-color:var(--ink);box-shadow:var(--hard-sm);background:var(--hi-soft)}
+  .lettertype .lt{font-weight:700;font-size:14.5px}
+  .lettertype .lt .tagcall{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:var(--ink);color:var(--hi);padding:2px 8px;border-radius:6px;margin-left:6px;vertical-align:middle}
+  .lettertype .ld{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.45}
+
+  .sendtips{background:var(--paper);border:1.5px dashed var(--hair-strong);border-radius:12px;padding:14px 16px;margin-top:18px;font-size:13px;color:var(--ink-soft);line-height:1.6}
+  .sendtips b{color:var(--ink)}
+
+  .letterview{margin-top:20px;border:1.5px solid var(--ink);border-radius:13px;overflow:hidden;display:none;box-shadow:var(--hard-sm)}
+  .letterview.show{display:block}
+  .letterview .lv-bar{background:var(--fill);padding:10px 14px;border-bottom:1.5px solid var(--ink);display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+  .letterview .lv-bar .lv-t{font-weight:800;font-size:13px;flex:1;text-transform:uppercase;letter-spacing:.04em}
+  .letterview textarea.letterbody{border:none;border-radius:0;min-height:420px;font-family:"IBM Plex Mono",monospace;font-size:12.5px;line-height:1.7;padding:22px;background:#fff}
+  .letterview textarea.letterbody:focus{box-shadow:none}
+  .mini{padding:7px 13px;font-size:13px;border-radius:9px}
+
+  .alert{border-radius:11px;padding:13px 16px;font-size:13.5px;margin-top:16px;line-height:1.5;border:1.5px solid}
+  .alert.err{background:var(--red-soft);color:#8c2020;border-color:#EBB9B9}
+  .alert.warn{background:var(--amber-soft);color:#7a5410;border-color:#E8D0A2}
+  .alert.info{background:var(--fill);color:var(--ink-soft);border-color:var(--hair-strong)}
+
+  footer{border-top:1.5px solid var(--hair-strong);padding:26px 0 50px;color:var(--muted);font-size:12.5px;line-height:1.7}
+  footer .wrap{max-width:940px}
+  footer b{color:var(--ink-soft)}
+
+  .hide{display:none!important}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  :focus-visible{outline:2.5px solid var(--ink);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <b>Information, not advice.</b> This tool flags charges worth questioning — it is not legal, medical, or financial advice. Always verify before you act.
+</div>
+
+<div class="wrap">
+  <header class="masthead">
+    <div class="brandline">
+      <div class="mark"><span>!</span></div>
+      <div class="brandname">Bill Advocate <em>· your bill, audited</em></div>
+    </div>
+    <h1>Most medical bills contain <span class="hl">errors.</span><br>Let's find yours.</h1>
+    <p class="lede">Upload a bill — and your insurance EOB if you have one — and an AI billing auditor reads every line, hunting <span class="hl"><b>duplicates, upcoding, unbundled charges, bad codes, EOB mismatches, and overcharges</b></span>. Then it explains what it found and drafts the letters and phone scripts to fight it. Before you pay a cent.</p>
+  </header>
+
+  <nav class="steps" id="stepper" aria-label="Progress">
+    <div class="step active" data-step="1"><div class="num">1</div><div class="lbl">Connect AI<small>Your key, your provider</small></div></div>
+    <div class="step" data-step="2"><div class="num">2</div><div class="lbl">Add documents<small>Bill + EOB if insured</small></div></div>
+    <div class="step" data-step="3"><div class="num">3</div><div class="lbl">Findings<small>What's wrong &amp; why</small></div></div>
+    <div class="step" data-step="4"><div class="num">4</div><div class="lbl">Fight it<small>Letters &amp; call scripts</small></div></div>
+  </nav>
+
+  <main>
+    <!-- STEP 1 : CONNECT -->
+    <section class="panel show" id="p1">
+      <div class="card">
+        <h2>Connect your AI</h2>
+        <p class="sub">This app runs entirely in your browser and talks straight to the AI provider you choose. Your API key and your documents are <b>never sent to any other server</b> — there's no backend here.</p>
+
+        <div class="cap" style="font-size:13px;font-weight:600;color:var(--ink-soft);margin-bottom:8px">Choose a provider</div>
+        <div class="provider-grid" id="provGrid">
+          <button class="prov sel" data-prov="openai"><div class="pn">ChatGPT</div><div class="pd">OpenAI · GPT-4o</div></button>
+          <button class="prov" data-prov="gemini"><div class="pn">Gemini</div><div class="pd">Google</div></button>
+          <button class="prov" data-prov="anthropic"><div class="pn">Claude</div><div class="pd">Anthropic</div></button>
+        </div>
+
+        <label class="field">
+          <span class="cap">API key <small id="keyHint">— from platform.openai.com</small></span>
+          <input type="password" id="apiKey" class="mono-in" placeholder="sk-…" autocomplete="off" spellcheck="false" />
+        </label>
+
+        <label class="field">
+          <span class="cap">Model <small>— vision-capable model recommended</small></span>
+          <input type="text" id="model" class="mono-in" value="gpt-4o" spellcheck="false" />
+        </label>
+
+        <div class="lock">🔒 Keys stay in this tab's memory only. Close the tab and it's gone. Get a key from your provider's developer console.</div>
+
+        <div class="btn-row">
+          <div class="spacer"></div>
+          <button class="btn btn-primary" id="toStep2">Continue to documents →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2 : IMPORT -->
+    <section class="panel" id="p2">
+      <div class="card">
+        <h2>Add your documents</h2>
+        <p class="sub">A clear photo or PDF of the <b>itemized</b> bill works best. If you only have a summary ("balance due") with no line-by-line detail, that's a finding in itself — the tool will tell you to request an itemized bill first.</p>
+
+        <div class="subhead">The medical bill <span class="pill plain">Required</span></div>
+        <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload bill files">
+          <div class="di">📄</div>
+          <div class="dt">Drop the bill here, or tap to browse</div>
+          <div class="ds">JPG, PNG, or PDF · you can add several pages</div>
+        </div>
+        <input type="file" id="fileInput" class="hide" accept="image/*,application/pdf" multiple />
+        <div class="thumbs" id="thumbs"></div>
+
+        <div class="subhead">Your insurance EOB <span class="pill">Big advantage</span></div>
+        <p class="subhelp">The Explanation of Benefits your insurer sent for this care. Comparing it to the bill catches the single most common overcharge: <b>being billed more than the EOB says you owe.</b> Skip it if you're uninsured or don't have it.</p>
+        <div class="drop eob" id="dropEob" tabindex="0" role="button" aria-label="Upload EOB files">
+          <div class="di">🛡️</div>
+          <div class="dt">Drop the EOB here, or tap to browse</div>
+          <div class="ds">Optional · JPG, PNG, or PDF</div>
+        </div>
+        <input type="file" id="fileInputEob" class="hide" accept="image/*,application/pdf" multiple />
+        <div class="thumbs" id="thumbsEob"></div>
+
+        <div class="divider">or type it in</div>
+        <label class="field">
+          <span class="cap">Paste the bill text <small>— line items, codes, and amounts</small></span>
+          <textarea id="pasteText" placeholder="e.g.&#10;99285  Emergency dept visit, high complexity   $1,840.00&#10;J1885  Ketorolac injection 30mg               $   95.00&#10;..."></textarea>
+        </label>
+
+        <div class="divider">optional context — makes findings sharper</div>
+        <div class="row">
+          <label class="field" style="flex:1 1 160px">
+            <span class="cap">Your state <small>— for rights &amp; benchmarks</small></span>
+            <input type="text" id="ctxState" placeholder="e.g. Texas" />
+          </label>
+          <label class="field" style="flex:1 1 160px">
+            <span class="cap">Insurance status</span>
+            <select id="ctxIns">
+              <option value="">Prefer not to say</option>
+              <option>Insured — in-network</option>
+              <option>Insured — out-of-network</option>
+              <option>Insured — unsure of network</option>
+              <option>Uninsured / self-pay</option>
+              <option>Medicare / Medicaid</option>
+            </select>
+          </label>
+          <label class="field" style="flex:1 1 160px">
+            <span class="cap">Type of facility <small>— if known</small></span>
+            <select id="ctxFacility">
+              <option value="">Not sure</option>
+              <option>Hospital (nonprofit)</option>
+              <option>Hospital (for-profit)</option>
+              <option>Hospital (unsure which)</option>
+              <option>ER / urgent care</option>
+              <option>Doctor's office / clinic</option>
+              <option>Lab / imaging center</option>
+              <option>Ambulance</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span class="cap">Anything else the auditor should know? <small>— optional</small></span>
+          <textarea id="ctxNotes" style="min-height:64px" placeholder="e.g. 'I was in the ER for 40 minutes for a sprained wrist' or 'This visit was a routine annual physical' or 'The provider never sent this to my insurance'."></textarea>
+        </label>
+
+        <div id="importAlert"></div>
+
+        <div class="btn-row">
+          <button class="btn btn-ghost" data-goto="1">← Back</button>
+          <div class="spacer"></div>
+          <button class="btn btn-primary" id="analyzeBtn" disabled>Audit my bill →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3 : FINDINGS -->
+    <section class="panel" id="p3">
+      <div class="card" id="loadingCard">
+        <div class="loading">
+          <div class="scanner" aria-hidden="true">
+            <div class="sline w85"></div>
+            <div class="sline w60"></div>
+            <div class="sline w72"></div>
+            <div class="sline w45"></div>
+            <div class="sweep"></div>
+          </div>
+          <h2 style="font-size:19px">Auditing your bill…</h2>
+          <p class="note" style="margin-top:6px">The AI is reading every line. This usually takes 20–60 seconds.</p>
+          <ul class="loadsteps" id="loadsteps">
+            <li data-i="0">Reading the bill &amp; extracting line items</li>
+            <li data-i="1">Checking codes, quantities &amp; math</li>
+            <li data-i="2">Hunting duplicates, upcoding &amp; unbundling</li>
+            <li data-i="3">Cross-checking the EOB &amp; your rights</li>
+            <li data-i="4">Writing plain-language findings</li>
+          </ul>
+        </div>
+      </div>
+
+      <div id="resultsRoot" class="hide"></div>
+
+      <div class="btn-row" id="findingsNav" style="display:none">
+        <button class="btn btn-ghost" data-goto="2">← Edit documents</button>
+        <div class="spacer"></div>
+        <button class="btn btn-green" id="toLetters">Fight it — letters &amp; scripts →</button>
+      </div>
+    </section>
+
+    <!-- STEP 4 : LETTERS & SCRIPTS -->
+    <section class="panel" id="p4">
+      <div class="card">
+        <h2>Fight it</h2>
+        <p class="sub">Pick your move. Letters create the paper trail that wins disputes; the phone script is for when you'd rather call first. Everything is built from your audit findings, with <span class="mono" style="font-size:12px">[BRACKETS]</span> where you fill in personal details. Edit, then download a clean PDF.</p>
+
+        <div class="letter-grid" id="letterGrid">
+          <button class="lettertype sel" data-type="itemized-request"><div class="lt">Request an itemized bill</div><div class="ld">Force the provider to show every line before you pay. Best first move if you only have a summary.</div></button>
+          <button class="lettertype" data-type="dispute-errors"><div class="lt">Dispute billing errors</div><div class="ld">Formally challenge the specific charges the audit flagged, in writing.</div></button>
+          <button class="lettertype" data-type="insurance-appeal"><div class="lt">Appeal to insurance</div><div class="ld">Ask your plan to reprocess or cover a wrongly denied or mishandled claim.</div></button>
+          <button class="lettertype" data-type="financial-assistance"><div class="lt">Charity care / negotiate</div><div class="ld">Request financial assistance, a self-pay discount, or an affordable plan.</div></button>
+          <button class="lettertype" data-type="phone-script"><div class="lt">Phone call script <span class="tagcall">Call</span></div><div class="ld">A word-for-word script for calling the billing office — what to say, ask, and write down.</div></button>
+        </div>
+
+        <div id="letterContext" style="margin-top:18px">
+          <div class="row">
+            <label class="field" style="flex:1 1 200px"><span class="cap">Your full name</span><input type="text" id="lName" placeholder="Jane Doe" /></label>
+            <label class="field" style="flex:1 1 200px"><span class="cap">Account / bill number <small>— if known</small></span><input type="text" id="lAcct" class="mono-in" placeholder="optional" /></label>
+          </div>
+          <label class="field"><span class="cap">Provider / hospital being billed <small>— if known</small></span><input type="text" id="lProvider" placeholder="optional" /></label>
+        </div>
+
+        <div class="sendtips">
+          <b>Make it count:</b> send letters by <b>certified mail with return receipt</b> (or the provider's documented message portal) and keep a copy of everything. On calls, get the rep's <b>name and a reference number</b>, and follow up in writing. Ask for a <b>hold on the account</b> while your dispute is reviewed so it doesn't go to collections — and don't let deadlines on the bill pass silently; respond in writing before the due date even if the dispute is still open.
+        </div>
+
+        <div id="letterAlert"></div>
+
+        <div class="btn-row">
+          <button class="btn btn-ghost" data-goto="3">← Findings</button>
+          <div class="spacer"></div>
+          <button class="btn btn-primary" id="genLetter">Write it →</button>
+        </div>
+
+        <div class="letterview" id="letterView">
+          <div class="lv-bar">
+            <span class="lv-t" id="lvTitle">Draft</span>
+            <button class="btn btn-ghost mini" id="regenLetter">↻ Rewrite</button>
+            <button class="btn btn-green mini" id="pdfLetter">⬇ Download PDF</button>
+          </div>
+          <textarea class="letterbody" id="letterBody" spellcheck="true"></textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <b>How this works &amp; its limits.</b> Bill Advocate sends your documents to the AI model you connect and shows you what it finds. AI can misread a blurry scan or a code, and it does not have your full medical record or contract — so treat every finding as a <b>lead to verify</b>, not a verdict. Confirm anything important against your itemized bill, your Explanation of Benefits (EOB), and, where it matters, a licensed billing advocate, patient-financial-services rep, or attorney. Requesting an itemized bill and disputing errors in writing are your rights; using them costs you nothing. Nothing here is legal, medical, or financial advice.
+  </div>
+</footer>
+
+<script>
+/* ============================ state ============================ */
+const S = {
+  provider:"openai",
+  key:"",
+  model:"gpt-4o",
+  images:[],          // bill: {name, dataUrl, mime, b64}
+  eobImages:[],       // EOB
+  pasteText:"",
+  ctx:{state:"",ins:"",facility:"",notes:""},
+  analysis:null,
+  letterType:"itemized-request",
+};
+const MODEL_DEFAULTS = { openai:"gpt-4o", gemini:"gemini-2.0-flash", anthropic:"claude-sonnet-4-5-20250929" };
+const KEY_HINTS = {
+  openai:"— from platform.openai.com",
+  gemini:"— from aistudio.google.com",
+  anthropic:"— from console.anthropic.com"
+};
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+/* ============================ nav ============================ */
+function goStep(n){
+  $$(".panel").forEach(p=>p.classList.remove("show"));
+  $("#p"+n).classList.add("show");
+  $$(".step").forEach(st=>{
+    const s=+st.dataset.step;
+    st.classList.toggle("active", s===n);
+    st.classList.toggle("done", s<n);
+  });
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+$$("[data-goto]").forEach(b=>b.addEventListener("click",()=>goStep(+b.dataset.goto)));
+
+/* ============================ step 1 ============================ */
+$("#provGrid").addEventListener("click",e=>{
+  const b=e.target.closest(".prov"); if(!b)return;
+  $$(".prov").forEach(p=>p.classList.remove("sel"));
+  b.classList.add("sel");
+  S.provider=b.dataset.prov;
+  $("#keyHint").textContent=KEY_HINTS[S.provider];
+  $("#model").value=MODEL_DEFAULTS[S.provider];
+});
+$("#toStep2").addEventListener("click",()=>{
+  S.key=$("#apiKey").value.trim();
+  S.model=$("#model").value.trim()||MODEL_DEFAULTS[S.provider];
+  if(!S.key){ flash("#p1 .card", "Enter your API key to continue.", "warn"); return; }
+  goStep(2);
+});
+function flash(sel,msg,type){
+  const host=$(sel); if(!host)return;
+  let a=host.querySelector(".alert.transient");
+  if(!a){a=document.createElement("div");a.className="alert transient";host.appendChild(a);}
+  a.classList.remove("err","warn","info");a.classList.add(type||"info");
+  a.textContent=msg; a.scrollIntoView({behavior:"smooth",block:"nearest"});
+  setTimeout(()=>{a&&a.remove();},5000);
+}
+
+/* ============================ step 2: files ============================ */
+function wireDrop(dropSel, inputSel, arr, thumbsSel, tag){
+  const drop=$(dropSel), input=$(inputSel);
+  drop.addEventListener("click",()=>input.click());
+  drop.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();input.click();}});
+  ["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
+  ["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over");}));
+  drop.addEventListener("drop",e=>handleFiles(e.dataTransfer.files, arr, thumbsSel, tag));
+  input.addEventListener("change",e=>{handleFiles(e.target.files, arr, thumbsSel, tag); e.target.value="";});
+}
+wireDrop("#drop","#fileInput",S.images,"#thumbs","BILL");
+wireDrop("#dropEob","#fileInputEob",S.eobImages,"#thumbsEob","EOB");
+
+async function handleFiles(list, arr, thumbsSel, tag){
+  const files=Array.from(list||[]);
+  for(const f of files){
+    try{
+      if(f.type==="application/pdf"){ await addPdf(f, arr); }
+      else if(f.type.startsWith("image/")){ await addImage(f, arr); }
+    }catch(err){ flash("#importAlert","Couldn't read "+f.name+": "+err.message,"err"); }
+  }
+  renderThumbs(arr, thumbsSel, tag); syncAnalyzeBtn();
+}
+function readAsDataURL(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(new Error("read failed"));r.readAsDataURL(f);});}
+
+async function addImage(f, arr){
+  const url=await readAsDataURL(f);
+  const scaled=await downscale(url, 1600);
+  arr.push({name:f.name, dataUrl:scaled.dataUrl, mime:scaled.mime, b64:scaled.dataUrl.split(",")[1]});
+}
+function downscale(dataUrl,maxW){
+  return new Promise((res)=>{
+    const img=new Image();
+    img.onload=()=>{
+      let {width:w,height:h}=img;
+      if(w>maxW){ h=Math.round(h*maxW/w); w=maxW; }
+      const c=document.createElement("canvas");c.width=w;c.height=h;
+      c.getContext("2d").drawImage(img,0,0,w,h);
+      const out=c.toDataURL("image/jpeg",0.85);
+      res({dataUrl:out,mime:"image/jpeg"});
+    };
+    img.onerror=()=>res({dataUrl,mime:"image/jpeg"});
+    img.src=dataUrl;
+  });
+}
+async function addPdf(f, arr){
+  const buf=await f.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  const pages=Math.min(pdf.numPages,8);
+  if(pdf.numPages>8) flash("#importAlert","Long document — using the first 8 pages of "+f.name+". If key pages are later, split the PDF.","warn");
+  for(let i=1;i<=pages;i++){
+    const page=await pdf.getPage(i);
+    const vp=page.getViewport({scale:2});
+    const c=document.createElement("canvas");c.width=vp.width;c.height=vp.height;
+    await page.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
+    let dataUrl=c.toDataURL("image/jpeg",0.85);
+    const scaled=await downscale(dataUrl,1600);
+    arr.push({name:f.name+" p"+i, dataUrl:scaled.dataUrl, mime:"image/jpeg", b64:scaled.dataUrl.split(",")[1]});
+  }
+}
+function renderThumbs(arr, thumbsSel, tag){
+  const box=$(thumbsSel);box.innerHTML="";
+  arr.forEach((im,idx)=>{
+    const d=document.createElement("div");d.className="thumb";
+    d.innerHTML=`<img src="${im.dataUrl}" alt="${im.name}"><button class="x" aria-label="Remove">×</button><div class="tag">${tag}</div>`;
+    d.querySelector(".x").addEventListener("click",()=>{arr.splice(idx,1);renderThumbs(arr,thumbsSel,tag);syncAnalyzeBtn();});
+    box.appendChild(d);
+  });
+}
+$("#pasteText").addEventListener("input",e=>{S.pasteText=e.target.value.trim();syncAnalyzeBtn();});
+function syncAnalyzeBtn(){
+  const ok=S.images.length>0 || S.pasteText.length>0;
+  $("#analyzeBtn").disabled=!ok;
+}
+
+/* ============================ prompts ============================ */
+const ANALYSIS_SYSTEM = `You are a meticulous medical-billing advocate and auditor working ENTIRELY on behalf of the patient. Medical billing errors are extremely common; your job is to catch them so this patient does not overpay. You are thorough, appropriately skeptical of the bill, and precise — but you NEVER invent charges, codes, or prices that are not present, and you clearly separate what you can read from what you infer.
+
+You may receive: images/text of the MEDICAL BILL, and optionally images of the patient's insurance EOB (Explanation of Benefits). The user message tells you which images are which. Do ALL of the following.
+
+1) EXTRACT every line item you can read from the BILL: code, code type (CPT, HCPCS, ICD-10 diagnosis, Revenue code, NDC drug code, or Unknown), description, quantity/units, unit charge, and line total. Preserve exact codes and dollar amounts. If the bill is only a summary with no itemization, capture what exists and note it. If there are more than 60 line items, include the 60 most significant (all flagged/problematic lines first, then the largest charges), set "lineItemsTruncated":true, and mention the omission in the summary.
+
+2) If an EOB is provided, EXTRACT from it: total billed to insurance, plan allowed amount, plan paid, and PATIENT RESPONSIBILITY (deductible + coinsurance + copay). Fill the "eob" object. Then CROSS-CHECK: if the bill asks the patient for MORE than the EOB's patient responsibility, that is typically the single strongest and most winnable dispute — flag it as a HIGH severity issue with the exact dollar difference. Also flag services on the bill that never appear on the EOB (possibly never submitted to insurance) and charges the EOB shows as provider write-offs/adjustments that the bill still includes.
+
+3) AUDIT the bill, checking EACH of these explicitly and only reporting the ones that actually apply:
+ - Bill vs. EOB mismatch (patient billed more than the EOB patient-responsibility; or balance-billed a contractual adjustment).
+ - Never billed to insurance (patient is insured but the charge appears to have gone straight to the patient; providers should bill the plan first, and in-network providers who miss the plan's timely-filing deadline generally cannot bill the patient for their own lateness — flag for the patient to verify with their plan).
+ - Duplicate charges (same service/code billed more than once with no justification, including the same service appearing on both a facility bill and this bill).
+ - Upcoding (a more complex/expensive code than the described care supports — e.g., a high-level ER or office visit code such as 99285/99215 for minor care; use the patient's own description of the visit if given).
+ - Unbundling / fragmentation (billing components separately that should be one bundled code, e.g., routine supplies, surgical trays, or steps of a procedure billed on top of the procedure).
+ - Invalid, retired, or mismatched codes (a code that does not exist, or a code whose description does not match the service, or a diagnosis that doesn't plausibly match the procedure).
+ - Quantity / unit errors (implausible units, e.g., dozens of the same injection, or a room billed for more days than the stay).
+ - Math errors (line totals wrong, or the sum of lines not matching the stated total).
+ - Overcharges vs. typical rates (charges far above common cash / Medicare-benchmark ranges). Flag these as "worth questioning" — do NOT assert an exact market price as fact. Where relevant, recommend the patient look up the hospital's published cash price (U.S. hospitals are required to post standard charges and cash prices online under federal price-transparency rules) and ask to pay that instead.
+ - Preventive care billed to the patient (services like annual wellness visits, screenings, and vaccines that most ACA-compliant plans must cover at $0 in-network when coded as preventive — flag possible miscoding as diagnostic).
+ - Services or supplies unlikely to have been rendered, or already covered by the room/facility fee.
+ - Facility fees, "operating room", or "recovery" charges that may be negotiable or misapplied.
+ - Missing itemization (a "balance due" / summary bill with no line detail — the patient should request a fully itemized bill FIRST and pay nothing until it arrives).
+ - Balance billing / surprise billing that may violate the U.S. federal No Surprises Act (out-of-network emergency care, or an out-of-network provider at an in-network facility; also uninsured/self-pay patients who got no Good Faith Estimate, or a bill far above the estimate they got).
+ - Charity-care eligibility (if the facility is or may be a nonprofit hospital, it is required to have a Financial Assistance Policy; recommend the patient request the application and screening — many patients qualify and never apply).
+
+4) For EACH issue found provide: a plain-language explanation a stressed non-expert understands in one or two short sentences (define any jargon inline); the evidence (which line/code/document); a severity (high/medium/low) based on dollar size AND winnability; your confidence (high/medium/low); an estimated dollar impact if determinable (else 0); ONE concrete recommended action; and "howToVerify" — the specific way the patient can confirm this issue is real (e.g., "compare the code level to the visit notes in your medical records, which you can request for free", "check the EOB's patient-responsibility box against the bill total", "look up the code on the AMA CPT lookup or ask the billing office to read you its description").
+
+5) Write a short, calm overall summary; the total billed; the total that is potentially disputable/worth questioning (sum of your issue impacts, conservative); the top 2–5 actions IN THE ORDER the patient should do them (getting the itemized bill and medical records first when relevant, disputing in writing before paying, asking for a collections hold during review); and specific questions the patient should ask the provider or insurer BEFORE paying anything. If collections pressure seems likely, remind the patient in the summary that they can dispute in writing, request a hold, and should not pay under phone pressure — and that they may want to verify current credit-reporting rules for medical debt, which have been changing, before fearing an immediate credit hit.
+
+RULES:
+- Never fabricate codes, prices, findings, or EOB values. If images are unreadable or key detail is missing, set "readable" false and explain what you need.
+- Prefer "worth questioning / verify" language over definitive fraud accusations. You flag issues to investigate; you do not render a legal verdict.
+- Be conservative and honest with dollar impacts; when unsure use 0 and say why in the explanation.
+- State patient rights carefully and only where plausibly applicable; when a right depends on details you can't see (network status, plan type, state), say the patient should confirm it.
+- This is informational only, not legal, medical, or financial advice.
+- Output ONLY valid minified JSON matching EXACTLY this schema, with no markdown, no code fences, and no text outside the JSON:
+
+{"readable":true,"readableNote":"","billMeta":{"provider":"","patientName":"","dateOfService":"","accountNumber":"","totalBilled":0,"currency":"USD"},"eob":{"provided":false,"planAllowed":0,"planPaid":0,"patientResponsibility":0,"note":""},"lineItems":[{"code":"","codeType":"","description":"","quantity":1,"unitCharge":0,"totalCharge":0,"flagged":false}],"lineItemsTruncated":false,"issues":[{"category":"Bill vs EOB mismatch|Not billed to insurance|Duplicate|Upcoding|Unbundling|Invalid or mismatched code|Quantity error|Math error|Overcharge|Preventive care|Phantom service|Facility fee|Missing itemization|Balance billing / No Surprises Act|Charity care|Insurance coordination|Other","title":"","severity":"high|medium|low","confidence":"high|medium|low","explanation":"","evidence":"","estimatedImpact":0,"recommendedAction":"","howToVerify":""}],"summary":{"plainSummary":"","totalBilled":0,"totalPotentiallyDisputable":0,"topActions":[""],"questionsBeforePaying":[""]}}`;
+
+function letterSystem(){
+  return `You are a patient-advocate who writes firm, professional, factual letters that get medical bills corrected. Write clear, respectful, businesslike U.S. English. Be specific: reference the account number and date of service, cite the exact disputed line items and codes, briefly say why each is disputed, and request ONE specific remedy plus a written response within 30 days. Also request that the account be placed on hold and not sent to collections while the dispute is reviewed. Do not threaten. Where clearly applicable, cite patient rights accurately without overstating them (the right to a fully itemized bill; the federal No Surprises Act for surprise out-of-network bills; nonprofit hospitals' financial assistance policies; the right to dispute an error in writing) — and where a right depends on unverified details, phrase it as "my understanding" or "if applicable". Use [SQUARE BRACKET] placeholders for any personal detail you were not given (address, date, phone). Keep it to about one page. Start with the sender block and date placeholders, then the recipient, then a subject line with the account number, then the body, then a signature block, then an "Enclosures" line listing copies of the bill and any EOB. Output ONLY the letter text — no markdown, no preamble, no commentary.`;
+}
+function phoneScriptSystem(){
+  return `You are a patient-advocate coaching someone through a phone call to a medical billing office (or insurer). Write a practical, word-for-word call script in plain U.S. English for a nervous non-expert. Structure it as: WHO TO CALL (which number on the bill / insurer member services); BEFORE YOU DIAL (documents to have open, a line to write down date/time/rep name/reference number); OPENING LINES (exact words to say, calm and firm, stating the account number and that the patient is disputing specific charges before paying); THE ASKS (one short scripted ask per audited issue, with the code and amount, plus the fallback ask if they say no — e.g., itemized bill, correction, cash price, financial-assistance application, hold on collections during review); IF THEY PUSH BACK (short scripted responses to "the charges are correct", "you need to pay now", and "I can't help with that" — including asking for a supervisor or the patient-advocate/financial-assistance department); BEFORE HANGING UP (get a reference number, the rep's name, the promised action and date, and say you will confirm in writing); AFTER THE CALL (send a short written confirmation of what was agreed). Never coach the patient to lie or misrepresent anything. Keep the whole script scannable and under about one page. Output ONLY the script as plain text with simple ALL-CAPS section headers — no markdown symbols, no commentary.`;
+}
+const LETTER_INTENT = {
+  "itemized-request":"Write a letter formally REQUESTING a fully itemized bill (every line item, CPT/HCPCS/revenue codes, and charges) before the patient pays anything, citing the patient's right to itemization and asking them to pause collections until it is provided.",
+  "dispute-errors":"Write a letter DISPUTING the specific billing errors identified in the audit findings. List each disputed charge with its code and the reason, and request a corrected, itemized bill and a written response.",
+  "insurance-appeal":"Write an APPEAL letter to the patient's health insurer asking them to reprocess or cover the claim, referencing the specific charges and any coordination-of-benefits or coding issues found. Request a written determination and mention the plan's internal-appeal process.",
+  "financial-assistance":"Write a letter REQUESTING financial assistance / charity care (including the facility's Financial Assistance Policy application if it is a nonprofit hospital) and/or a self-pay discount matched to the published cash price, plus an affordable payment plan, asking that collections be paused during review.",
+  "phone-script":"Write the phone call script for calling the billing office about this bill, covering the audited issues."
+};
+
+/* ============================ provider calls ============================ */
+async function callAI({system, userText, images, wantJSON}){
+  if(S.provider==="openai") return callOpenAI({system,userText,images,wantJSON});
+  if(S.provider==="gemini") return callGemini({system,userText,images,wantJSON});
+  if(S.provider==="anthropic") return callAnthropic({system,userText,images,wantJSON});
+  throw new Error("Unknown provider");
+}
+async function callOpenAI({system,userText,images,wantJSON}){
+  const content=[{type:"text",text:userText}];
+  (images||[]).forEach(im=>content.push({type:"image_url",image_url:{url:im.dataUrl}}));
+  const body={model:S.model,messages:[{role:"system",content:system},{role:"user",content}],max_tokens:8000,temperature:0.2};
+  if(wantJSON) body.response_format={type:"json_object"};
+  const r=await fetch("https://api.openai.com/v1/chat/completions",{
+    method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.key},body:JSON.stringify(body)
+  });
+  const d=await r.json();
+  if(!r.ok) throw new Error(d.error?.message||("HTTP "+r.status));
+  return d.choices?.[0]?.message?.content||"";
+}
+async function callGemini({system,userText,images,wantJSON}){
+  const parts=[{text:userText}];
+  (images||[]).forEach(im=>parts.push({inline_data:{mime_type:im.mime||"image/jpeg",data:im.b64}}));
+  const body={
+    systemInstruction:{parts:[{text:system}]},
+    contents:[{role:"user",parts}],
+    generationConfig:{temperature:0.2,maxOutputTokens:8192}
+  };
+  if(wantJSON) body.generationConfig.response_mime_type="application/json";
+  const url="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(S.model)+":generateContent?key="+encodeURIComponent(S.key);
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const d=await r.json();
+  if(!r.ok) throw new Error(d.error?.message||("HTTP "+r.status));
+  return (d.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
+}
+async function callAnthropic({system,userText,images,wantJSON}){
+  const content=[];
+  (images||[]).forEach(im=>content.push({type:"image",source:{type:"base64",media_type:im.mime||"image/jpeg",data:im.b64}}));
+  content.push({type:"text",text:userText+(wantJSON?"\n\nRespond with only the JSON object, nothing else.":"")});
+  const body={model:S.model,max_tokens:8000,temperature:0.2,system,messages:[{role:"user",content}]};
+  const r=await fetch("https://api.anthropic.com/v1/messages",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","x-api-key":S.key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+    body:JSON.stringify(body)
+  });
+  const d=await r.json();
+  if(!r.ok) throw new Error(d.error?.message||("HTTP "+r.status));
+  return (d.content||[]).map(b=>b.text||"").join("");
+}
+function extractJSON(txt){
+  if(!txt) throw new Error("Empty response");
+  let t=txt.trim().replace(/^```json\s*/i,"").replace(/^```\s*/,"").replace(/```\s*$/,"").trim();
+  try{ return JSON.parse(t); }catch(_){}
+  const a=t.indexOf("{"), b=t.lastIndexOf("}");
+  if(a>=0&&b>a){
+    try{ return JSON.parse(t.slice(a,b+1)); }catch(_){}
+  }
+  throw new Error("The AI's response was cut off or unreadable. Try again — if this repeats, the bill may be very long: split it, or paste the line items as text.");
+}
+
+/* ============================ analyze ============================ */
+$("#analyzeBtn").addEventListener("click",runAnalysis);
+let loadTimer=null;
+function animateLoad(){
+  const steps=$$("#loadsteps li");let i=0;
+  steps.forEach(s=>s.classList.remove("on","ok"));
+  steps[0].classList.add("on");
+  loadTimer=setInterval(()=>{
+    if(i<steps.length){steps[i].classList.remove("on");steps[i].classList.add("ok");}
+    i++;
+    if(i<steps.length)steps[i].classList.add("on");
+    else clearInterval(loadTimer);
+  },3200);
+}
+async function runAnalysis(){
+  S.ctx={state:$("#ctxState").value.trim(),ins:$("#ctxIns").value,facility:$("#ctxFacility").value,notes:$("#ctxNotes").value.trim()};
+  goStep(3);
+  $("#loadingCard").classList.remove("hide");
+  $("#resultsRoot").classList.add("hide");
+  $("#findingsNav").style.display="none";
+  animateLoad();
+
+  let userText="Audit this patient's medical bill for errors and overcharges.\n";
+  if(S.pasteText) userText+="\nBILL TEXT PROVIDED BY PATIENT:\n"+S.pasteText+"\n";
+  const allImages=[...S.images, ...S.eobImages];
+  if(allImages.length){
+    if(S.images.length) userText+="\nImages 1–"+S.images.length+" are the MEDICAL BILL.";
+    if(S.eobImages.length) userText+="\nImages "+(S.images.length+1)+"–"+allImages.length+" are the patient's insurance EOB (Explanation of Benefits) — cross-check it against the bill.";
+    userText+="\n";
+  }
+  const cx=[];
+  if(S.ctx.state) cx.push("Patient state: "+S.ctx.state);
+  if(S.ctx.ins) cx.push("Insurance status: "+S.ctx.ins);
+  if(S.ctx.facility) cx.push("Facility type: "+S.ctx.facility);
+  if(S.ctx.notes) cx.push("Patient notes: "+S.ctx.notes);
+  if(cx.length) userText+="\nCONTEXT:\n"+cx.join("\n")+"\n";
+  userText+="\nReturn only the JSON described in your instructions.";
+
+  try{
+    const raw=await callAI({system:ANALYSIS_SYSTEM,userText,images:allImages,wantJSON:true});
+    const data=extractJSON(raw);
+    S.analysis=data;
+    clearInterval(loadTimer);
+    renderResults(data);
+  }catch(err){
+    clearInterval(loadTimer);
+    $("#loadingCard").classList.add("hide");
+    $("#resultsRoot").classList.remove("hide");
+    $("#resultsRoot").innerHTML=`<div class="card"><h2 style="font-size:20px">Couldn't complete the audit</h2>
+      <div class="alert err">${escapeHtml(err.message)}</div>
+      <p class="note" style="margin-top:14px">Common fixes: check the API key and model name on step 1, make sure your model supports images, or reduce the number of pages. Then try again.</p>
+      <div class="btn-row"><button class="btn btn-ghost" data-goto="1">Check connection</button><div class="spacer"></div><button class="btn btn-primary" data-goto="2">Back to documents</button></div></div>`;
+    $$("#resultsRoot [data-goto]").forEach(b=>b.addEventListener("click",()=>goStep(+b.dataset.goto)));
+  }
+}
+
+/* ============================ render findings ============================ */
+function money(n){
+  if(n===null||n===undefined||n===""||isNaN(+n)) return "—";
+  return "$"+(+n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function escapeHtml(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+const SEV_ORDER={high:0,medium:1,low:2};
+
+function renderResults(d){
+  $("#loadingCard").classList.add("hide");
+  const root=$("#resultsRoot");root.classList.remove("hide");
+  let html="";
+
+  if(d.readable===false){
+    html+=`<div class="card"><h2 style="font-size:21px">I need a clearer bill</h2>
+    <div class="alert warn">${escapeHtml(d.readableNote||"The bill couldn't be read clearly.")}</div>
+    <p class="note" style="margin-top:14px">Try a sharper, well-lit photo of the fully <b>itemized</b> statement, upload the PDF, or paste the line items as text on the previous step.</p></div>`;
+    root.innerHTML=html;
+    $("#findingsNav").style.display="flex";
+    return;
+  }
+
+  const issues=(d.issues||[]).slice().sort((a,b)=>(SEV_ORDER[a.severity]??9)-(SEV_ORDER[b.severity]??9));
+  const totalBilled=d.summary?.totalBilled ?? d.billMeta?.totalBilled ?? 0;
+  const disputable=d.summary?.totalPotentiallyDisputable ?? issues.reduce((s,i)=>s+(+i.estimatedImpact||0),0);
+
+  html+=`<div class="card">
+    <div class="tally">
+      <div class="cell"><div class="k">Total billed</div><div class="v">${money(totalBilled)}</div><div class="cx">${escapeHtml(d.billMeta?.provider||"Provider on file")}</div></div>
+      <div class="cell hero"><div class="k">Worth questioning</div><div class="v savings">${money(disputable)}</div><div class="cx">${issues.length} issue${issues.length===1?"":"s"} flagged — verify each before paying</div></div>
+    </div>`;
+  if(d.eob?.provided){
+    html+=`<div class="alert info" style="margin-top:14px"><b>EOB cross-check:</b> your plan's paperwork says your responsibility is <b class="mono">${money(d.eob.patientResponsibility)}</b> (plan allowed ${money(d.eob.planAllowed)}, plan paid ${money(d.eob.planPaid)}). ${escapeHtml(d.eob.note||"Any bill above your responsibility amount is worth disputing.")}</div>`;
+  }
+  if(d.summary?.plainSummary){
+    html+=`<div class="summary-box">${escapeHtml(d.summary.plainSummary)}</div>`;
+  }
+  html+=`</div>`;
+
+  html+=`<div class="card"><h2>What the audit found</h2><p class="sub">Sorted by severity. Each is a <b>lead to verify</b>, not a final verdict — and each tells you exactly how to check it yourself.</p>`;
+  if(!issues.length){
+    html+=`<div class="alert info">No clear errors were flagged. That doesn't guarantee the bill is correct — still request an itemized bill and confirm the charges match the care you received.</div>`;
+  }else{
+    issues.forEach(is=>{
+      const sev=(is.severity||"low").toLowerCase();
+      html+=`<div class="issue ${sev}">
+        <div class="issue-head">
+          <div class="it">${escapeHtml(is.title||is.category||"Issue")}</div>
+          ${(+is.estimatedImpact>0)?`<div class="impact">${money(is.estimatedImpact)}</div>`:``}
+          <span class="badge ${sev}">${escapeHtml(sev)}</span>
+        </div>
+        <div style="margin-top:8px"><span class="badge cat">${escapeHtml(is.category||"Other")}</span></div>
+        <p class="exp">${escapeHtml(is.explanation||"")}</p>
+        ${is.evidence?`<div class="ev">Evidence: <span class="mono">${escapeHtml(is.evidence)}</span></div>`:``}
+        ${is.howToVerify?`<div class="verify"><b>Check it yourself:</b> ${escapeHtml(is.howToVerify)}</div>`:``}
+        ${is.recommendedAction?`<div class="act"><b>Do this:</b> ${escapeHtml(is.recommendedAction)}</div>`:``}
+        <div class="conf">AI confidence: ${escapeHtml(is.confidence||"—")}</div>
+      </div>`;
+    });
+  }
+  html+=`</div>`;
+
+  const items=d.lineItems||[];
+  if(items.length){
+    html+=`<div class="card"><h2>The line items</h2><p class="sub">Exactly what the audit read from your bill. Flagged rows tie to an issue above.${d.lineItemsTruncated?" <b>Note:</b> the bill was long, so only the most significant lines are shown.":""}</p>
+    <div class="tablewrap"><table><thead><tr><th>Code</th><th>Description</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead><tbody>`;
+    items.forEach(li=>{
+      html+=`<tr class="${li.flagged?"flagged":""}">
+        <td>${li.flagged?'<span class="flag-dot"></span>':''}<span class="code">${escapeHtml(li.code||"—")}</span><br><span class="note" style="font-size:10.5px">${escapeHtml(li.codeType||"")}</span></td>
+        <td style="white-space:normal;max-width:300px">${escapeHtml(li.description||"")}</td>
+        <td class="num">${li.quantity??"—"}</td>
+        <td class="num">${money(li.unitCharge)}</td>
+        <td class="num">${money(li.totalCharge)}</td>
+      </tr>`;
+    });
+    html+=`</tbody></table></div></div>`;
+  }
+
+  const qs=d.summary?.questionsBeforePaying||[];
+  const acts=d.summary?.topActions||[];
+  if(acts.length||qs.length){
+    html+=`<div class="card">`;
+    if(acts.length){
+      html+=`<div class="sec-title">Your next moves <span class="count">${acts.length}</span></div><p class="sec-desc">In order — start at the top.</p><ol class="actlist">`;
+      acts.forEach(a=>html+=`<li>${escapeHtml(a)}</li>`);
+      html+=`</ol>`;
+    }
+    if(qs.length){
+      html+=`<div class="sec-title" style="margin-top:26px">Ask before you pay <span class="count">${qs.length}</span></div><p class="sec-desc">Put these to the billing office in writing, or use the phone script on the next step.</p><ul class="qlist">`;
+      qs.forEach(q=>html+=`<li>${escapeHtml(q)}</li>`);
+      html+=`</ul>`;
+    }
+    html+=`</div>`;
+  }
+
+  html+=`<div class="alert info" style="margin-top:0">These findings come from an AI reading your documents and may contain mistakes. Confirm anything important against your itemized bill and EOB. This is not legal, medical, or financial advice.</div>`;
+
+  root.innerHTML=html;
+  $("#findingsNav").style.display="flex";
+  if(d.billMeta){
+    if(d.billMeta.patientName && !$("#lName").value) $("#lName").value=d.billMeta.patientName;
+    if(d.billMeta.accountNumber && !$("#lAcct").value) $("#lAcct").value=d.billMeta.accountNumber;
+    if(d.billMeta.provider && !$("#lProvider").value) $("#lProvider").value=d.billMeta.provider;
+  }
+}
+$("#toLetters").addEventListener("click",()=>goStep(4));
+
+/* ============================ step 4: letters & scripts ============================ */
+$("#letterGrid").addEventListener("click",e=>{
+  const b=e.target.closest(".lettertype");if(!b)return;
+  $$(".lettertype").forEach(x=>x.classList.remove("sel"));
+  b.classList.add("sel");S.letterType=b.dataset.type;
+});
+$("#genLetter").addEventListener("click",generateLetter);
+$("#regenLetter").addEventListener("click",generateLetter);
+
+async function generateLetter(){
+  const btns=[$("#genLetter"),$("#regenLetter")];
+  btns.forEach(b=>{b.disabled=true;});
+  $("#letterAlert").innerHTML="";
+  const oldLabel=$("#genLetter").textContent;
+  $("#genLetter").textContent="Writing…";
+
+  const findingsCtx = S.analysis ? summarizeFindingsForLetter(S.analysis) : "No automated audit was run; write a reasonable general version and use bracketed placeholders for specifics.";
+  const info=[];
+  if($("#lName").value.trim()) info.push("Patient name: "+$("#lName").value.trim());
+  if($("#lAcct").value.trim()) info.push("Account/bill number: "+$("#lAcct").value.trim());
+  if($("#lProvider").value.trim()) info.push("Provider/hospital: "+$("#lProvider").value.trim());
+  if(S.ctx.state) info.push("State: "+S.ctx.state);
+  if(S.ctx.ins) info.push("Insurance status: "+S.ctx.ins);
+  if(S.ctx.facility) info.push("Facility type: "+S.ctx.facility);
+
+  const isScript = S.letterType==="phone-script";
+  const userText=`${LETTER_INTENT[S.letterType]}
+
+PATIENT-PROVIDED INFO:
+${info.length?info.join("\n"):"(none provided — use [BRACKET] placeholders)"}
+
+AUDIT FINDINGS TO DRAW FROM:
+${findingsCtx}
+
+Write the complete ${isScript?"call script":"letter"} now.`;
+
+  try{
+    const raw=await callAI({system:isScript?phoneScriptSystem():letterSystem(),userText,images:[],wantJSON:false});
+    const letter=(raw||"").replace(/^```[a-z]*\s*/i,"").replace(/```\s*$/,"").trim();
+    $("#lvTitle").textContent=$(".lettertype.sel .lt").textContent.replace(/\s*Call\s*$/i,"").trim();
+    $("#letterBody").value=letter;
+    $("#letterView").classList.add("show");
+    $("#letterView").scrollIntoView({behavior:"smooth",block:"nearest"});
+  }catch(err){
+    $("#letterAlert").innerHTML=`<div class="alert err">${escapeHtml(err.message)}</div>`;
+  }finally{
+    btns.forEach(b=>{b.disabled=false;});
+    $("#genLetter").textContent=oldLabel;
+  }
+}
+function summarizeFindingsForLetter(d){
+  const lines=[];
+  if(d.billMeta){
+    if(d.billMeta.dateOfService) lines.push("Date of service: "+d.billMeta.dateOfService);
+    if(d.billMeta.totalBilled) lines.push("Total billed: "+money(d.billMeta.totalBilled));
+  }
+  if(d.eob?.provided){
+    lines.push("EOB — plan allowed: "+money(d.eob.planAllowed)+", plan paid: "+money(d.eob.planPaid)+", patient responsibility per EOB: "+money(d.eob.patientResponsibility));
+  }
+  (d.issues||[]).forEach((is,i)=>{
+    lines.push(`${i+1}. [${is.category}] ${is.title} — ${is.explanation}`+(is.evidence?` (Evidence: ${is.evidence})`:"")+(+is.estimatedImpact>0?` Est. $${(+is.estimatedImpact).toFixed(2)}.`:""));
+  });
+  if(d.summary?.totalPotentiallyDisputable) lines.push("Total potentially disputable: "+money(d.summary.totalPotentiallyDisputable));
+  return lines.join("\n")||"(no specific issues captured)";
+}
+
+/* ---- PDF ---- */
+$("#pdfLetter").addEventListener("click",()=>{
+  const text=$("#letterBody").value;
+  if(!text.trim()){flash("#p4 .card","Write it first.","warn");return;}
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({unit:"pt",format:"letter"});
+  const margin=64, maxW=doc.internal.pageSize.getWidth()-margin*2;
+  const pageH=doc.internal.pageSize.getHeight();
+  doc.setFont("times","normal");doc.setFontSize(11.5);
+  const paras=text.split("\n");
+  let y=margin;
+  paras.forEach(p=>{
+    const wrapped=doc.splitTextToSize(p===""?" ":p,maxW);
+    wrapped.forEach(line=>{
+      if(y>pageH-margin){doc.addPage();y=margin;}
+      doc.text(line,margin,y);y+=16;
+    });
+  });
+  const label=(S.letterType||"letter").replace(/[^a-z]/gi,"-");
+  doc.save("bill-advocate-"+label+".pdf");
+});
+
+/* ---- init ---- */
+goStep(1);
+</script>
+</body>
+</html>
